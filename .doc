@@ -1,0 +1,91 @@
+# Scalable Job Import System Architecture
+
+## Overview
+This system is designed to fetch jobs from multiple external job feeds,
+process them asynchronously using a queue, and store them efficiently
+in MongoDB while maintaining import history.
+
+The architecture is designed keeping scalability and future
+microservice adoption in mind.
+
+---
+
+## High-Level Architecture
+
+External Job APIs (XML)
+        ↓
+Job Fetch Service (Cron)
+        ↓
+Redis Queue (BullMQ)
+        ↓
+Worker Process
+        ↓
+MongoDB
+        ↓
+Import History Logs
+        ↓
+Admin UI (Next.js)
+
+---
+
+## Key Design Decisions
+
+### 1. Queue-Based Processing (Redis + BullMQ)
+- Redis queue is used to handle large job imports asynchronously.
+- This avoids blocking the main API thread.
+- Queue concurrency is configurable, allowing horizontal scaling.
+- Failed jobs are retried and logged.
+
+**Why Queue?**
+- Can handle millions of records
+- Easy to scale workers independently
+- Better fault tolerance
+
+---
+
+### 2. XML to JSON Conversion
+- External job feeds return XML responses.
+- XML is converted to JSON using a parser before processing.
+- This allows consistent data handling inside the system.
+
+---
+
+### 3. Worker-Based Import System
+- Worker processes consume jobs from the Redis queue.
+- Each job is validated and upserted into MongoDB.
+- Errors (DB / validation) are captured per job.
+
+---
+
+### 4. MongoDB Upsert Strategy
+- Jobs are uniquely identified using a source job ID or job URL.
+- `updateOne({ uniqueKey }, { data }, { upsert: true })` is used.
+- Prevents duplication while allowing updates.
+
+---
+
+### 5. Import History Tracking
+For every import run, a log entry is created containing:
+- Timestamp
+- Total fetched jobs
+- New jobs
+- Updated jobs
+- Failed jobs with reasons
+
+This data is stored in `import_logs` collection and shown in Admin UI.
+
+---
+
+## Scalability Considerations
+- Workers can be scaled horizontally
+- Redis queue supports high throughput
+- MongoDB indexing ensures fast upserts
+- System can be split into microservices in future
+
+---
+
+## Future Improvements
+- Real-time updates using WebSockets
+- Exponential retry backoff
+- Batch processing for very large feeds
+- Distributed workers using Docker
